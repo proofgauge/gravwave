@@ -1,0 +1,78 @@
+# gravwave
+
+**CPU-only, first-principles gravitational-wave binary black hole & neutron star inspiral, merger, QNM ringdown, spacetime ripple, and LIGO chirp audio simulator.**
+
+![gravwave live inspiral, merger, and ringdown demo](docs/demo.gif)
+
+---
+
+## Astrophysical Event Gallery (All 6 Presets)
+
+![gravwave 3x2 proof sheet covering all 6 astrophysical presets](docs/proof-sheet.png)
+
+---
+
+## First-Principles General Relativity & Post-Newtonian Physics
+
+`gravwave` models compact binary coalescence directly from quadrupole General Relativity and numerical-relativity-calibrated remnant relations with zero external physics binaries (pure `numpy` + `Pillow`):
+
+1. **Exact Chirp Mass**:
+   $$\mathcal{M}_c = \frac{(m_1 m_2)^{3/5}}{(m_1 + m_2)^{1/5}} = M \eta^{3/5}, \qquad \eta = \frac{m_1 m_2}{(m_1 + m_2)^2}$$
+2. **Peters–Mathews 0PN Frequency Chirp**:
+   $$\frac{df}{dt} = \frac{96}{5} \pi^{8/3} \left(\frac{G \mathcal{M}_c}{c^3}\right)^{5/3} f^{11/3}$$
+   integrated analytically to Schwarzschild ISCO ($r_{\text{ISCO}} = 6 G M / c^2$, $f_{\text{ISCO}} = c^3 / (6^{3/2} \pi G M)$).
+3. **Quadrupole Strain Polarizations**:
+   $$h_0(t) = \frac{4}{D_L} \left(\frac{G \mathcal{M}_c}{c^2}\right)^{5/3} \left(\frac{\pi f(t)}{c}\right)^{2/3}$$
+   $$h_+(t) = h_0(t) \frac{1 + \cos^2 \iota}{2} \cos\Phi_{\text{GW}}(t), \qquad h_\times(t) = h_0(t) \cos\iota \sin\Phi_{\text{GW}}(t)$$
+4. **Remnant Mass, Radiated Energy ($\Delta E = \Delta M c^2$), and Dominant $(2,2)$ QNM Ringdown**:
+   Uses NR-calibrated remnant mass/spin fits and the Berti–Cardoso–Will quasinormal-mode frequency $f_{\text{QNM}}$ and damping time $\tau_{\text{QNM}}$ for the damped ringdown $h(t) \propto e^{-t/\tau_{\text{QNM}}} \cos(2\pi f_{\text{QNM}} t + \phi_m)$.
+5. **2D Retarded-Time Spacetime Quadrupole Field**:
+   Evaluates $h_+(x, y, t) \propto A(t - R/v_w) \cos(\Phi_{\text{GW}}(t - R/v_w) - 2\theta)$ over a warped coordinate grid with center-of-mass binary orbits and trails.
+6. **STFT Time-Frequency Chirp Spectrogram & Playable WAV Audio**:
+   Hann-windowed FFT spectrogram plus 16-bit PCM `.wav` chirp synthesis.
+
+---
+
+## Included Astrophysical Presets
+
+| Preset | System | Masses | Distance | Band |
+| :--- | :--- | :--- | :--- | :--- |
+| `gw150914-first` | First Direct Detection (BBH) | $36 + 29\,M_\odot \to 62\,M_\odot$ | 410 Mpc | LIGO |
+| `gw170817-kilonova` | Binary Neutron Star Kilonova | $1.46 + 1.27\,M_\odot$ | 40 Mpc | LIGO (kHz) |
+| `gw190521-imbh` | Intermediate-Mass BH Merger | $85 + 66\,M_\odot \to 142\,M_\odot$ | 5300 Mpc | LIGO |
+| `nsbh-asymmetric` | Asymmetric NS–BH Merger | $10 + 1.4\,M_\odot$ | 180 Mpc | LIGO |
+| `lisa-supermassive` | Supermassive BH Binary | $10^6 + 5\times 10^5\,M_\odot$ | 6500 Mpc | LISA (mHz) |
+| `ligo-chirp-panel` | Dual-Detector H1/L1 Observatory Panel | $36 + 29\,M_\odot$ | 410 Mpc | LIGO |
+
+---
+
+## Quick Start
+
+```bash
+pip install -e ".[dev]"
+
+# List all presets with chirp mass, peak frequency, and peak strain
+gravwave list
+
+# Inspect detailed GR/PN telemetry for GW150914
+gravwave analyze gw150914-first
+
+# Render a high-res spacetime ripple + spectrogram + strain panel
+gravwave render gw150914-first -o gw150914.png
+
+# Export a playable .wav sound of the gravitational-wave chirp
+gravwave audio gw150914-first -o chirp.wav
+
+# Generate the 3x2 comparison proof sheet and animated demo GIF
+gravwave sheet -o docs/proof-sheet.png
+gravwave demo gw150914-first -o docs/demo.gif
+
+# Launch the interactive dark-mode local web studio (sliders + live WAV/PNG download)
+gravwave studio --port 8765
+```
+
+---
+
+## License
+
+MIT License — Copyright (c) 2026 proofgauge.
