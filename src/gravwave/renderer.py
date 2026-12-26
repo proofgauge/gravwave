@@ -7,8 +7,9 @@ import math
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+from gravwave import _gif
 from gravwave.physics import (
     BinaryConfig,
     SimulationResult,
@@ -376,6 +377,12 @@ def render_event_image(
     sim: SimulationResult | None = None,
 ) -> Image.Image:
     """Render a complete dark-space gravitational-wave visualization panel."""
+    if width < 1 or height < 1:
+        raise ValueError("Image dimensions must be positive")
+    if width < 240 or height < 135:
+        # Keep panel padding and the telemetry badge on a consistent drawing grid.
+        full = render_event_image(config, phase=phase, sim=sim)
+        return ImageOps.pad(full, (width, height), method=Image.Resampling.LANCZOS, color=BG_MAIN)
     sim = simulate_event(config) if sim is None else sim
     t_norm = config.default_phase if phase is None else float(np.clip(phase, 0.02, 0.995))
 
@@ -564,6 +571,7 @@ def render_demo_gif(
     fps: int = 10,
 ) -> Path:
     """Render an animated GIF (480x270, 10 fps) of binary inspiral, merger, and ringdown."""
+    _gif.validate(n_frames, fps)
     cfg = BinaryConfig.from_preset(preset_key)
     sim = simulate_event(cfg, n_samples=2048)
 
@@ -574,15 +582,4 @@ def render_demo_gif(
         frame = render_event_image(cfg, width=width, height=height, phase=float(p), sim=sim)
         frames.append(frame.quantize(colors=160, method=Image.Quantize.MEDIANCUT))
 
-    out = Path(output_path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    duration_ms = int(round(1000.0 / max(fps, 1)))
-    frames[0].save(
-        out,
-        save_all=True,
-        append_images=frames[1:],
-        duration=duration_ms,
-        loop=0,
-        optimize=True,
-    )
-    return out
+    return _gif.save(output_path, frames, fps)

@@ -211,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return int(args.func(args))
-    except (ValueError, KeyError) as exc:
+    except (ValueError, KeyError, OSError) as exc:
         parser.error(str(exc))
 
 
