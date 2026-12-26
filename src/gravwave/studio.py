@@ -45,6 +45,7 @@ def build_studio_html() -> str:
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>gravwave studio — Gravitational-Wave Simulator</title>
 <style>
+:root {{ color-scheme: dark; }}
   :root {{
     --bg: #060912; --panel: #0d1424; --card: #121c33; --border: #25365a;
     --text: #eef4ff; --muted: #8ea2c8; --accent: #00e5ff; --amber: #ff9e2c;
@@ -91,6 +92,17 @@ def build_studio_html() -> str:
   }}
   .card .k {{ font-size: 10px; color: var(--muted); text-transform: uppercase; }}
   .card .v {{ font-size: 15px; font-weight: 700; font-family: ui-monospace, monospace; margin-top: 4px; }}
+
+@media (max-width: 900px) {{
+  body {{ grid-template-columns: minmax(0, 1fr); }}
+  aside, main {{ min-width: 0; padding: 14px; }}
+  .row {{ flex-wrap: wrap; gap: 6px; }}
+  label, input, select {{ min-width: 0; }}
+  .metrics {{ grid-template-columns: repeat(auto-fit, minmax(min(138px, 100%), 1fr)); }}
+  .card {{ overflow-wrap: anywhere; }}
+  audio {{ min-width: 0; max-width: 100%; }}
+  .btns {{ grid-template-columns: repeat(auto-fit, minmax(min(134px, 100%), 1fr)); }}
+}}
 </style>
 </head>
 <body>

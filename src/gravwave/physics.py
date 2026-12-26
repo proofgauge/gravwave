@@ -159,13 +159,20 @@ class SimulationResult:
     h_plus: np.ndarray  # plus polarization h_+(t)
     h_cross: np.ndarray  # cross polarization h_x(t)
     h_peak: float  # peak |h_+| strain
-    merger_idx: int  # index of merger peak (t_rel == 0)
-    isco_idx: int  # index where inspiral reaches ISCO
+    merger_idx: int  # first sample at or after the physical merger
+    isco_idx: int  # last inspiral sample at or before ISCO
     sample_rate_hz: float
 
 
 def simulate_event(config: BinaryConfig, n_samples: int = 2048) -> SimulationResult:
     """Simulate a full PN inspiral + merger + QNM ringdown waveform from first principles."""
+    if not isinstance(n_samples, (int, np.integer)) or n_samples < 2:
+        raise ValueError("n_samples must be an integer of at least two")
+    if not np.isfinite([config.m1_solar, config.m2_solar, config.distance_mpc,
+                        config.inclination_deg]).all():
+        raise ValueError("binary parameters must be finite")
+    if min(config.m1_solar, config.m2_solar, config.distance_mpc) <= 0:
+        raise ValueError("component masses and luminosity distance must be positive")
     m1 = config.m1_solar
     m2 = config.m2_solar
     m_tot = m1 + m2
@@ -210,8 +217,7 @@ def simulate_event(config: BinaryConfig, n_samples: int = 2048) -> SimulationRes
     t_start = -(t_inspiral + t_bridge)
     t_end = t_ringdown
     t_rel = np.linspace(t_start, t_end, n_samples, dtype=np.float64)
-    dt = float(t_rel[1] - t_rel[0])
-    sample_rate = 1.0 / dt
+    sample_rate = (n_samples - 1) / total_duration
 
     # Compute exact Peters-Mathews inspiral frequency, smooth merger bridge, and QNM ringdown
     freq = np.empty(n_samples, dtype=np.float64)
@@ -233,12 +239,21 @@ def simulate_event(config: BinaryConfig, n_samples: int = 2048) -> SimulationRes
     # Ringdown: constant dominant (2,2) QNM frequency
     freq[ring_mask] = f_ring
 
-    # Integrate cumulative GW phase Phi_GW(t) = 2*pi * integral f(t) dt, zeroed at merger
-    phase_gw = np.zeros(n_samples, dtype=np.float64)
-    phase_gw[1:] = np.cumsum(0.5 * (freq[:-1] + freq[1:]) * dt) * (2.0 * math.pi)
-    merger_idx = int(np.argmin(np.abs(t_rel)))
-    isco_idx = int(np.argmin(np.abs(t_rel - t_isco_rel)))
-    phase_gw -= phase_gw[merger_idx]
+    # Integrate the specified frequency model from the physical merger at
+    # t=0. The nearest grid sample can be a sizable fraction of a cycle away.
+    phase_gw = np.empty_like(t_rel)
+    avg = 0.5 * (f_isco_eff + f_ring)
+    # f(tau) scales as tau^(-3/8), with primitive (8/5) tau f(tau).
+    inspiral_cycles = (8/5) * (tau_insp * freq[insp_mask] - tau_isco * f_isco_eff)
+    phase_gw[insp_mask] = -2 * math.pi * (inspiral_cycles + avg * t_bridge)
+    # Integral of the cosine bridge between this sample and the merger.
+    remaining = avg * (1 - u_bridge) + (f_ring - f_isco_eff) * np.sin(
+        math.pi * u_bridge
+    ) / (2 * math.pi)
+    phase_gw[bridge_mask] = -2 * math.pi * t_bridge * remaining
+    phase_gw[ring_mask] = 2 * math.pi * f_ring * t_rel[ring_mask]
+    merger_idx = int(np.searchsorted(t_rel, 0.0))
+    isco_idx = int(np.searchsorted(t_rel, t_isco_rel, side="right")) - 1
     phase_orb = 0.5 * phase_gw
 
     # Exact quadrupole strain amplitude h_0(t) = (4/D_L) * (G*M_c/c^2)^(5/3) * (pi*f/c)^(2/3)
@@ -265,14 +280,14 @@ def simulate_event(config: BinaryConfig, n_samples: int = 2048) -> SimulationRes
 
     h_plus = amp * f_plus_inc * np.cos(phase_gw)
     h_cross = amp * f_cross_inc * np.sin(phase_gw)
-    h_peak = float(np.max(np.abs(h_plus)))
+    h_peak = h_merger_peak * f_plus_inc
 
     # Orbital separation r(t) / R_s via Kepler's third law r = (G*M / (pi*f)^2)^(1/3)
     # R_s = 2 G M / c^2 => r / R_s = 0.5 * (pi * f * G*M/c^3)^(-2/3)
     t_mtot = G_MSUN_OVER_C3 * m_tot
     sep_rs = np.empty(n_samples, dtype=np.float64)
     sep_rs[insp_mask] = 0.5 * ((math.pi * freq[insp_mask] * t_mtot) ** (-2.0 / 3.0))
-    r_isco_rs = float(sep_rs[insp_mask][-1]) if np.any(insp_mask) else 3.0
+    r_isco_rs = 0.5 * (math.pi * f_isco_eff * t_mtot) ** (-2.0 / 3.0)
     if np.any(bridge_mask):
         sep_rs[bridge_mask] = r_isco_rs * (1.0 - smooth_u) ** 0.75
     if np.any(ring_mask):
@@ -412,7 +427,7 @@ def compute_spacetime_field(
     trail1 = np.column_stack((tr_r1 * np.cos(tr_phi), tr_r1 * np.sin(tr_phi)))
     trail2 = np.column_stack((-tr_r2 * np.cos(tr_phi), -tr_r2 * np.sin(tr_phi)))
 
-    if idx < sim.isco_idx:
+    if idx <= sim.isco_idx:
         phase_label = "INSPIRAL"
     elif idx <= sim.merger_idx + max(2, int(0.015 * len(sim.t_norm))):
         phase_label = "MERGER"
@@ -436,28 +451,39 @@ def compute_spacetime_field(
 
 def compute_spectrogram(
     sim: SimulationResult,
-    n_fft: int = 256,
+    n_fft: int | None = None,
     n_time_bins: int = 128,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Compute a LIGO-style Hann-windowed STFT time-frequency chirp spectrogram.
 
     Returns (times_rel_s, freqs_hz, power_norm) where power_norm is in [0, 1].
+    By default the Hann window spans about one eighth of the event duration.
+    An explicit n_fft caps that window in samples before zero padding.
     """
+    if sim.sample_rate_hz <= 2 * sim.f_peak_hz:
+        raise ValueError("peak frequency reaches Nyquist, increase n_samples")
+    n_sig = len(sim.h_plus)
+    if not isinstance(n_time_bins, (int, np.integer)) or not 1 <= n_time_bins <= n_sig:
+        raise ValueError("n_time_bins must be an integer between one and the sample count")
+    if n_fft is not None and (not isinstance(n_fft, (int, np.integer)) or n_fft < 3):
+        raise ValueError("n_fft must be an integer of at least three")
     signal = sim.h_plus / max(sim.h_peak, 1e-40)
-    n_sig = len(signal)
-    # Adaptive window length so frequency resolution & time resolution both show a crisp chirp
-    win_len = min(n_fft, max(64, n_sig // 10))
+    # An odd window places its central weight on the reported sample.
+    # Scale the support with the grid, keeping the physical duration fixed.
+    half = max(1, (n_sig - 1) // 16)
+    if n_fft is not None:
+        half = min(half, (int(n_fft) - 1) // 2)
+    win_len = 2 * half + 1
     window = np.hanning(win_len)
-
-    # Zero-pad FFT for smooth frequency interpolation
-    fft_size = max(512, 1 << (win_len * 2 - 1).bit_length())
-    centers = np.linspace(0, n_sig - 1, n_time_bins)
-    half = win_len // 2
+    fft_size = max(512, 1 << (4 * half - 1).bit_length())
+    centers = np.rint(np.linspace(0, n_sig - 1, n_time_bins)).astype(int)
 
     freqs = np.fft.rfftfreq(fft_size, d=1.0 / sim.sample_rate_hz)
     f_max = min(sim.f_peak_hz * 1.45, float(freqs[-1]))
     f_mask = freqs <= f_max
     freqs_out = freqs[f_mask]
+    if not np.any((freqs_out > 0) & (freqs_out <= sim.f_peak_hz)):
+        raise ValueError("FFT cannot resolve the chirp band, remove or increase n_fft")
 
     spec = np.zeros((len(freqs_out), n_time_bins), dtype=np.float64)
     for j, c in enumerate(centers):
@@ -478,7 +504,7 @@ def compute_spectrogram(
     spec_db = 20.0 * np.log10(np.maximum(spec / peak_val, 1e-4))
     # Map [-48 dB, 0 dB] -> [0, 1]
     power_norm = np.clip((spec_db + 48.0) / 48.0, 0.0, 1.0)
-    times_out = np.interp(centers, np.arange(n_sig), sim.t_rel)
+    times_out = sim.t_rel[centers]
     return times_out, freqs_out, power_norm
 
 

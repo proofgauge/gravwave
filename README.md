@@ -73,6 +73,70 @@ gravwave studio --port 8765
 
 ---
 
+## Test phase and peak convergence
+
+```bash
+python -m gravwave.cli analyze gw150914-first --samples 513 --json
+python -m gravwave.cli analyze gw150914-first --samples 2049 --json
+python -m pytest -q tests/test_phase.py
+```
+
+These grids have identical endpoints. Every fourth sample of the finer grid corresponds to a time on the coarse grid. The phase and both strain polarizations agree at these times. The model integrates the inspiral power law, cosine frequency bridge and constant ringdown frequency analytically. Phase zero is the physical merger at t = 0, even when that instant falls between samples.
+
+Both runs report a continuous plus-polarization peak `h_peak` near 2.267 × 10⁻²¹. The largest sampled magnitude `sampled_h_peak` depends on resolution. `merger_idx` selects the first sample at or after zero. The JSON flag `below_nyquist` checks that the peak frequency lies below half the sample rate. The spectrogram refuses undersampled series. Increase the sample count until the quantities of interest converge.
+
+The waveform is an educational leading-order inspiral with a phenomenological merger and ringdown. The preset names identify example parameters. The simulation contains no observatory recording.
+
+## Export a time–frequency diagram
+
+```bash
+python -m gravwave.cli analyze gw150914-first --samples 131073 --spectrogram > spectrum.json
+python -m pytest -W error tests/test_spectrum.py
+```
+
+The `spectrogram` object contains merger-relative `time_s`, ascending
+`frequency_hz` and an `intensity` matrix with frequencies along rows and
+times along columns. Intensity ranges from zero at −48 dB or lower to one
+at the largest windowed Fourier magnitude. It is a display scale.
+No detector noise model or physical power calibration is applied.
+
+The default odd Hann window spans approximately one eighth of the event.
+Its sample count grows with the input grid so increasing `--samples`
+preserves the visible chirp band. At 2,049 and 131,073 waveform samples
+the example produces the same 38 frequency bins. The Python argument
+`n_fft` caps the window in samples before zero padding. A cap too small
+to resolve any positive frequency up to the peak raises an error.
+
 ## License
 
 MIT License — Copyright (c) 2026 proofgauge.
+
+### Small screens
+
+The Studio adapts its controls and preview to narrow windows. Resizing the page leaves the export dimensions unchanged.
+
+To check the layout locally, start `gravwave studio` on the loopback address.
+With Node.js, Playwright and Chromium installed, run the command below in a
+second terminal. Set `STUDIO_URL` to the local URL printed by Studio.
+The test checks the actual page at eight widths from 320 to 1280 pixels.
+Playwright is only needed for this test.
+
+```sh
+node tests/check-studio.cjs "$STUDIO_URL"
+```
+
+For thumbnails below 240 pixels wide or 135 pixels high, the renderer fits a full panel inside the requested canvas and pads unused space with the background color.
+
+## GIF timing and export
+
+Use `demo --fps 24` for a 24 fps timeline. The default is 10 fps. Accepted rates
+are integers from 1 to 100. GIF stores time in 10 ms units. Rounding each frame
+boundary keeps the cumulative error within 5 ms. For example, six frames at
+24 fps take 250 ms. Identical frames may merge. Some viewers impose a longer
+minimum delay, especially above 50 fps.
+
+The encoder writes a temporary GIF alongside the destination, then replaces
+the target once encoding succeeds. Use a regular file, allow room for the new
+GIF and avoid concurrent writers. The frames are still held in memory.
+
+Run `python -m pytest -q tests/test_gif_output.py` for the export checks.
