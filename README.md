@@ -87,6 +87,26 @@ Both runs report a continuous plus-polarization peak `h_peak` near 2.267 × 10�
 
 The waveform is an educational leading-order inspiral with a phenomenological merger and ringdown. The preset names identify example parameters. The simulation contains no observatory recording.
 
+## Export a time–frequency diagram
+
+```bash
+python -m gravwave.cli analyze gw150914-first --samples 131073 --spectrogram > spectrum.json
+python -m pytest -W error tests/test_spectrum.py
+```
+
+The `spectrogram` object contains merger-relative `time_s`, ascending
+`frequency_hz` and an `intensity` matrix with frequencies along rows and
+times along columns. Intensity ranges from zero at −48 dB or lower to one
+at the largest windowed Fourier magnitude. It is a display scale.
+No detector noise model or physical power calibration is applied.
+
+The default odd Hann window spans approximately one eighth of the event.
+Its sample count grows with the input grid so increasing `--samples`
+preserves the visible chirp band. At 2,049 and 131,073 waveform samples
+the example produces the same 38 frequency bins. The Python argument
+`n_fft` caps the window in samples before zero padding. A cap too small
+to resolve any positive frequency up to the peak raises an error.
+
 ## License
 
 MIT License — Copyright (c) 2026 proofgauge.

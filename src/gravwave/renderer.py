@@ -247,7 +247,7 @@ def _draw_spectrogram_panel(
     pw = px1 - px0
     ph = py1 - py0
 
-    times, freqs, power = compute_spectrogram(sim, n_fft=256, n_time_bins=120)
+    times, freqs, power = compute_spectrogram(sim, n_time_bins=120)
     spec_img = _colorize_spectrogram(power, sim.config.palette).resize((pw, ph), Image.Resampling.BILINEAR)
     img.paste(spec_img, (px0, py0))
     draw.rectangle([px0, py0, px1, py1], outline=BORDER_SUBTLE, width=1)

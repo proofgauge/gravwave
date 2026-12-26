@@ -217,8 +217,7 @@ def simulate_event(config: BinaryConfig, n_samples: int = 2048) -> SimulationRes
     t_start = -(t_inspiral + t_bridge)
     t_end = t_ringdown
     t_rel = np.linspace(t_start, t_end, n_samples, dtype=np.float64)
-    dt = float(t_rel[1] - t_rel[0])
-    sample_rate = 1.0 / dt
+    sample_rate = (n_samples - 1) / total_duration
 
     # Compute exact Peters-Mathews inspiral frequency, smooth merger bridge, and QNM ringdown
     freq = np.empty(n_samples, dtype=np.float64)
@@ -452,32 +451,39 @@ def compute_spacetime_field(
 
 def compute_spectrogram(
     sim: SimulationResult,
-    n_fft: int = 256,
+    n_fft: int | None = None,
     n_time_bins: int = 128,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Compute a LIGO-style Hann-windowed STFT time-frequency chirp spectrogram.
 
     Returns (times_rel_s, freqs_hz, power_norm) where power_norm is in [0, 1].
+    By default the Hann window spans about one eighth of the event duration.
+    An explicit n_fft caps that window in samples before zero padding.
     """
-    if n_fft < 3 or n_time_bins < 1:
-        raise ValueError("need a window of at least three samples and a positive bin count")
     if sim.sample_rate_hz <= 2 * sim.f_peak_hz:
         raise ValueError("peak frequency reaches Nyquist, increase n_samples")
+    n_sig = len(sim.h_plus)
+    if not isinstance(n_time_bins, (int, np.integer)) or not 1 <= n_time_bins <= n_sig:
+        raise ValueError("n_time_bins must be an integer between one and the sample count")
+    if n_fft is not None and (not isinstance(n_fft, (int, np.integer)) or n_fft < 3):
+        raise ValueError("n_fft must be an integer of at least three")
     signal = sim.h_plus / max(sim.h_peak, 1e-40)
-    n_sig = len(signal)
-    # Adaptive window length so frequency resolution & time resolution both show a crisp chirp
-    win_len = min(n_fft, max(64, n_sig // 10))
+    # An odd window places its central weight on the reported sample.
+    # Scale the support with the grid, keeping the physical duration fixed.
+    half = max(1, (n_sig - 1) // 16)
+    if n_fft is not None:
+        half = min(half, (int(n_fft) - 1) // 2)
+    win_len = 2 * half + 1
     window = np.hanning(win_len)
-
-    # Zero-pad FFT for smooth frequency interpolation
-    fft_size = max(512, 1 << (win_len * 2 - 1).bit_length())
+    fft_size = max(512, 1 << (4 * half - 1).bit_length())
     centers = np.rint(np.linspace(0, n_sig - 1, n_time_bins)).astype(int)
-    half = win_len // 2
 
     freqs = np.fft.rfftfreq(fft_size, d=1.0 / sim.sample_rate_hz)
     f_max = min(sim.f_peak_hz * 1.45, float(freqs[-1]))
     f_mask = freqs <= f_max
     freqs_out = freqs[f_mask]
+    if not np.any((freqs_out > 0) & (freqs_out <= sim.f_peak_hz)):
+        raise ValueError("FFT cannot resolve the chirp band, remove or increase n_fft")
 
     spec = np.zeros((len(freqs_out), n_time_bins), dtype=np.float64)
     for j, c in enumerate(centers):

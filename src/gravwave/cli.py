@@ -9,6 +9,7 @@ from pathlib import Path
 
 from gravwave.physics import (
     BinaryConfig,
+    compute_spectrogram,
     simulate_event,
     synthesize_chirp_wav,
 )
@@ -86,8 +87,16 @@ def cmd_analyze(args: argparse.Namespace) -> int:
         "first_post_merger_s": float(sim.t_rel[sim.merger_idx]),
         "r_schwarzschild_km": sim.r_schwarzschild_km,
     }
-    if args.json:
-        print(json.dumps(payload, indent=2))
+    if args.spectrogram:
+        times, freqs, intensity = compute_spectrogram(sim)
+        payload["spectrogram"] = {
+            "time_s": times.tolist(),
+            "frequency_hz": freqs.tolist(),
+            "intensity": intensity.tolist(),
+            "floor_db": -48,
+        }
+    if args.json or args.spectrogram:
+        print(json.dumps(payload, indent=2, allow_nan=False))
         return 0
     print(f"=== {cfg.title} ({cfg.band}) ===")
     print(f"  Component Masses : {cfg.m1_solar:g} + {cfg.m2_solar:g} Msun (M_tot = {sim.m_total_solar:g} Msun)")
@@ -155,6 +164,8 @@ def build_parser() -> argparse.ArgumentParser:
     _add_binary_args(p_an)
     p_an.add_argument("--json", action="store_true", help="Output telemetry as JSON")
     p_an.add_argument("--samples", type=int, default=2048, help="Uniform waveform samples")
+    p_an.add_argument("--spectrogram", action="store_true",
+                      help="Include nonnegative frequencies, merger-relative times and normalized intensity in JSON")
     p_an.set_defaults(func=cmd_analyze)
 
     p_ren = sub.add_parser("render", help="Render a PNG spacetime & chirp visualization")
