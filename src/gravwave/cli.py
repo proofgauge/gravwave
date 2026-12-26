@@ -58,7 +58,7 @@ def cmd_list(_args: argparse.Namespace) -> int:
 
 def cmd_analyze(args: argparse.Namespace) -> int:
     cfg = _config_from_args(args)
-    sim = simulate_event(cfg)
+    sim = simulate_event(cfg, n_samples=args.samples)
     payload = {
         "preset": args.preset,
         "title": cfg.title,
@@ -79,6 +79,11 @@ def cmd_analyze(args: argparse.Namespace) -> int:
         "f_peak_hz": sim.f_peak_hz,
         "tau_qnm_s": sim.tau_qnm_s,
         "h_peak": sim.h_peak,
+        "sampled_h_peak": float(max(abs(sim.h_plus))),
+        "samples": args.samples,
+        "sample_rate_hz": sim.sample_rate_hz,
+        "below_nyquist": sim.f_peak_hz < .5 * sim.sample_rate_hz,
+        "first_post_merger_s": float(sim.t_rel[sim.merger_idx]),
         "r_schwarzschild_km": sim.r_schwarzschild_km,
     }
     if args.json:
@@ -149,6 +154,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_an = sub.add_parser("analyze", help="Compute and display GR/PN event telemetry")
     _add_binary_args(p_an)
     p_an.add_argument("--json", action="store_true", help="Output telemetry as JSON")
+    p_an.add_argument("--samples", type=int, default=2048, help="Uniform waveform samples")
     p_an.set_defaults(func=cmd_analyze)
 
     p_ren = sub.add_parser("render", help="Render a PNG spacetime & chirp visualization")
@@ -192,7 +198,10 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    return int(args.func(args))
+    try:
+        return int(args.func(args))
+    except (ValueError, KeyError) as exc:
+        parser.error(str(exc))
 
 
 if __name__ == "__main__":

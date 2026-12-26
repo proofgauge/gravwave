@@ -73,6 +73,20 @@ gravwave studio --port 8765
 
 ---
 
+## Test phase and peak convergence
+
+```bash
+python -m gravwave.cli analyze gw150914-first --samples 513 --json
+python -m gravwave.cli analyze gw150914-first --samples 2049 --json
+python -m pytest -q tests/test_phase.py
+```
+
+These grids have identical endpoints. Every fourth sample of the finer grid corresponds to a time on the coarse grid. The phase and both strain polarizations agree at these times. The model integrates the inspiral power law, cosine frequency bridge and constant ringdown frequency analytically. Phase zero is the physical merger at t = 0, even when that instant falls between samples.
+
+Both runs report a continuous plus-polarization peak `h_peak` near 2.267 × 10⁻²¹. The largest sampled magnitude `sampled_h_peak` depends on resolution. `merger_idx` selects the first sample at or after zero. The JSON flag `below_nyquist` checks that the peak frequency lies below half the sample rate. The spectrogram refuses undersampled series. Increase the sample count until the quantities of interest converge.
+
+The waveform is an educational leading-order inspiral with a phenomenological merger and ringdown. The preset names identify example parameters. The simulation contains no observatory recording.
+
 ## License
 
 MIT License — Copyright (c) 2026 proofgauge.
