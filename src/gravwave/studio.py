@@ -45,6 +45,7 @@ def build_studio_html() -> str:
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>gravwave studio — Gravitational-Wave Simulator</title>
 <style>
+:root {{ color-scheme: dark; }}
   :root {{
     --bg: #060912; --panel: #0d1424; --card: #121c33; --border: #25365a;
     --text: #eef4ff; --muted: #8ea2c8; --accent: #00e5ff; --amber: #ff9e2c;
